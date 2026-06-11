@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>El Desafío del Laberinto</title>
+    
+    <!-- Cargar React -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Cargar Babel (para que el navegador entienda el código JSX) -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Cargar Tailwind CSS para los estilos y colores -->
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-stone-900 text-stone-200">
+
+    <!-- Aquí es donde se dibujará el juego -->
+    <div id="root"></div>
+
+    <!-- Script principal del juego -->
+    <script type="text/babel">
+        // Extraemos las funciones necesarias de React
+        const { useState, useEffect, useRef } = React;
+
+        // Configuración de los niveles
+        const LEVELS_CONFIG = [
+          { total: 6, good: 4, bad: 2, title: "Etapa 1: Los 6 Caminos Iniciales", info: "4 chuches y 2 pozos", cols: "grid-cols-3 md:grid-cols-6" },
+          { total: 8, good: 4, bad: 4, title: "Etapa 2: La Gran Bifurcación", info: "4 chuches y 4 pozos", cols: "grid-cols-4 md:grid-cols-8" },
+          { total: 6, good: 3, bad: 3, title: "Etapa 3: El Estrechamiento", info: "3 chuches y 3 pozos", cols: "grid-cols-3 md:grid-cols-6" },
+          { total: 4, good: 2, bad: 2, title: "Etapa 4: El Pasaje Oscuro", info: "2 chuches y 2 pozos", cols: "grid-cols-2 md:grid-cols-4" },
+          { total: 2, good: 1, bad: 1, title: "Etapa 5: La Decisión Final", info: "1 chuche y 1 pozo", cols: "grid-cols-2" }
+        ];
+
+        // Utilidad para mezclar aleatoriamente el contenido de las puertas
+        const shuffleArray = (array) => {
+          const newArray = [...array];
+          for (let i = newArray.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+          }
+          return newArray;
+        };
+
+        // Lista de emojis de chuches
+        const CANDY_EMOJIS = ['🍬', '🍭', '🍫', '🍩', '🧁', '🍪'];
+
+        // Componente que dibuja los caminos (líneas)
+        const PathLines = ({ parentCount, parentSelected, childCount }) => {
+          const startX = ((parentSelected + 0.5) / parentCount) * 100;
+          
+          return (
+            <div className="w-full h-20 md:h-32 flex items-center justify-center my-2">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full overflow-visible">
+                {Array.from({ length: childCount }).map((_, i) => {
+                  const endX = ((i + 0.5) / childCount) * 100;
+                  return (
+                    <path
+                      key={i}
+                      d={`M ${startX} 0 C ${startX} 50, ${endX} 50, ${endX} 100`}
+                      fill="none"
+                      stroke="#ec4899" 
+                      strokeWidth="4"
+                      vectorEffect="non-scaling-stroke"
+                      pathLength="1"
+                      className="path-line"
+                    />
+                  );
+                })}
+              </svg>
+            </div>
+          );
+        };
+
+        // Componente Principal del Juego
+        function JuegoLaberinto() {
+          const [gameState, setGameState] = useState('start'); 
+          const [mapState, setMapState] = useState([]); 
+          const [currentLevelIndex, setCurrentLevelIndex] = useState(0);
+          const [isRevealing, setIsRevealing] = useState(false);
+          
+          const bottomRef = useRef(null);
+
+          const startGame = () => {
+            const firstLevel = LEVELS_CONFIG[0];
+            const initialDoors = shuffleArray([
+              ...Array(firstLevel.good).fill('good'),
+              ...Array(firstLevel.bad).fill('bad')
+            ]);
+            
+            setMapState([{ doors: initialDoors, selected: null, revealed: false }]);
+            setCurrentLevelIndex(0);
+            setGameState('playing');
+          };
+
+          const handleDoorClick = (levelIndex, doorIndex) => {
+            if (levelIndex !== currentLevelIndex || isRevealing) return;
+            setIsRevealing(true);
+            
+            setMapState(prev => {
+              const newState = [...prev];
+              newState[levelIndex].selected = doorIndex;
+              return newState;
+            });
+
+            setTimeout(() => {
+              setMapState(prev => {
+                const newState = [...prev];
+                newState[levelIndex].revealed = true;
+                return newState;
+              });
+
+              const isGood = mapState[levelIndex].doors[doorIndex] === 'good';
+
+              setTimeout(() => {
+                if (!isGood) {
+                  setGameState('lost');
+                  setIsRevealing(false);
+                } else {
+                  if (levelIndex === LEVELS_CONFIG.length - 1) {
+                    setGameState('won'); 
+                    setIsRevealing(false);
+                  } else {
+                    const nextLevelConfig = LEVELS_CONFIG[levelIndex + 1];
+                    const nextDoors = shuffleArray([
+                      ...Array(nextLevelConfig.good).fill('good'),
+                      ...Array(nextLevelConfig.bad).fill('bad')
+                    ]);
+                    
+                    setMapState(prev => [
+                      ...prev,
+                      { doors: nextDoors, selected: null, revealed: false }
+                    ]);
+                    setCurrentLevelIndex(levelIndex + 1);
+                    setIsRevealing(false);
+                    
+                    setTimeout(() => {
+                      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+                    }, 100);
+                  }
+                }
+              }, 1500); 
+            }, 1000); 
+          };
+
+          const getGridCols = (colsStr) => colsStr; 
+
+          if (gameState === 'start') {
+            return (
+              <div className="min-h-screen flex flex-col items-center justify-center p-4 font-sans relative overflow-hidden w-full">
+                <div className="absolute top-0 left-1/4 w-32 h-screen bg-blue-500/10 blur-3xl transform -skew-x-12"></div>
+                <div className="absolute top-0 right-1/4 w-32 h-screen bg-pink-500/10 blur-3xl transform skew-x-12"></div>
+
+                <div className="max-w-2xl text-center space-y-8 bg-stone-800/90 backdrop-blur-sm p-10 rounded-2xl shadow-[0_0_40px_rgba(0,0,0,0.5)] border border-stone-700 relative z-10">
+                  <h1 className="text-5xl md:text-6xl font-black text-transparent bg-clip-text bg-gradient-to-b from-amber-300 to-amber-600 mb-4 tracking-wider uppercase drop-shadow-lg">
+                    El Desafío <br/><span className="text-3xl md:text-4xl text-stone-100">del Laberinto</span>
+                  </h1>
+                  <p className="text-xl text-stone-300 leading-relaxed">
+                    Un juego de supervivencia que se ramifica a cada paso que das. En cada etapa te enfrentarás a compuertas idénticas. <span className="text-pink-400 font-bold">Las chuches</span> te permiten avanzar, pero un solo <span className="text-red-500 font-bold">pozo mortal</span> terminará tu partida para siempre.
+                  </p>
+                  <div className="bg-stone-900/80 p-6 rounded-xl text-base text-stone-400 border border-stone-700 shadow-inner">
+                    <h3 className="text-amber-500 font-bold mb-2 uppercase tracking-widest text-sm">La Estructura del Reto</h3>
+                    <p>Deberás sobrevivir a 5 intensas etapas.</p>
+                    <p className="mt-1 font-mono text-pink-200/70">6 Caminos ➔ 8 Caminos ➔ 6 Caminos ➔ 4 Caminos ➔ 2 Caminos</p>
+                    <p className="mt-4">Solo hay una ruta perfecta hacia el gran botín de dulces. ¿Estás listo?</p>
+                  </div>
+                  <button 
+                    onClick={startGame}
+                    className="w-full py-5 bg-gradient-to-r from-amber-600 to-amber-500 hover:from-amber-500 hover:to-amber-400 text-stone-900 text-2xl font-black uppercase tracking-widest rounded-xl transition-all transform hover:scale-105 shadow-[0_0_20px_rgba(217,119,6,0.6)]"
+                  >
+                    Entrar al Plató
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          if (gameState === 'won' || gameState === 'lost') {
+            const isWin = gameState === 'won';
+            return (
+              <div className="min-h-screen flex flex-col items-center justify-center p-4 relative overflow-hidden w-full">
+                {isWin && <div className="absolute inset-0 bg-pink-500/10 animate-pulse"></div>}
+                
+                <div className={`max-w-lg w-full text-center space-y-6 p-10 rounded-3xl shadow-2xl border-2 fade-in relative z-10 ${isWin ? 'bg-stone-800/90 border-pink-500 shadow-[0_0_50px_rgba(236,72,153,0.3)]' : 'bg-stone-800/90 border-red-600 shadow-[0_0_50px_rgba(220,38,38,0.3)]'}`}>
+                  <div className={`text-8xl mb-6 ${isWin ? 'drop-shadow-[0_0_20px_rgba(250,204,21,0.8)]' : ''}`}>
+                    {isWin ? '🍬🏆🍬' : '🕳️'}
+                  </div>
+                  <h2 className={`text-4xl md:text-5xl font-black uppercase tracking-wider ${isWin ? 'text-pink-400' : 'text-red-500'}`}>
+                    {isWin ? '¡Dulce Victoria!' : '¡Caíste en el Pozo!'}
+                  </h2>
+                  <p className="text-xl text-stone-300">
+                    {isWin 
+                      ? 'Has superado el gran desafío. Trazaste el camino perfecto hasta la gran reserva de chuches.' 
+                      : `Llegaste hasta la etapa ${currentLevelIndex + 1}. Abriste la compuerta equivocada y caíste al vacío.`}
+                  </p>
+                  <button 
+                    onClick={startGame}
+                    className={`mt-8 w-full py-4 text-stone-900 text-xl font-black uppercase tracking-widest rounded-xl transition-all hover:scale-105 shadow-lg ${isWin ? 'bg-pink-500 hover:bg-pink-400' : 'bg-red-500 hover:bg-red-400'}`}
+                  >
+                    Jugar de Nuevo
+                  </button>
+                </div>
+              </div>
+            );
+          }
+
+          return (
+            <div className="min-h-screen py-10 px-4 flex flex-col items-center font-sans w-full">
+              <style>{`
+                .path-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: drawPath 1.2s forwards ease-in-out; }
+                @keyframes drawPath { to { stroke-dashoffset: 0; } }
+                .door-flip { animation: flip 0.6s forwards ease-in-out; }
+                @keyframes flip { 0% { transform: perspective(400px) rotateY(0deg); } 50% { transform: perspective(400px) rotateY(90deg); } 100% { transform: perspective(400px) rotateY(0deg); } }
+                .fade-in { animation: fadeIn 0.8s forwards ease-out; }
+                @keyframes fadeIn { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
+              `}</style>
+
+              <div className="w-full max-w-6xl flex flex-col items-center pb-32">
+                {mapState.map((level, levelIdx) => {
+                  const config = LEVELS_CONFIG[levelIdx];
+                  const isCurrentActiveLevel = levelIdx === currentLevelIndex;
+                  
+                  return (
+                    <div key={levelIdx} className="w-full flex flex-col items-center fade-in">
+                      
+                      <div className="text-center mb-6 mt-6 bg-stone-800/50 px-8 py-3 rounded-full border border-stone-700 shadow-md">
+                        <h2 className={`text-2xl md:text-3xl font-black uppercase tracking-widest ${isCurrentActiveLevel ? 'text-amber-500 drop-shadow-[0_0_10px_rgba(245,158,11,0.5)]' : 'text-stone-500'}`}>
+                          {config.title}
+                        </h2>
+                        <p className="text-stone-400 text-sm mt-1 uppercase tracking-wider font-semibold">
+                          <span className="text-pink-400/80">{config.good} Chuches</span> • <span className="text-red-400/80">{config.bad} Pozos</span>
+                        </p>
+                      </div>
+
+                      <div className={`w-full grid ${getGridCols(config.cols)} gap-3 md:gap-6 px-2 md:px-8`}>
+                        {level.doors.map((doorOutcome, doorIdx) => {
+                          const isSelected = level.selected === doorIdx;
+                          const isRevealed = level.revealed;
+                          const isGood = doorOutcome === 'good';
+                          
+                          let doorContent = "🚪";
+                          let doorClasses = "bg-stone-800 border-stone-600 shadow-xl";
+
+                          if (!isRevealed && isSelected) {
+                            doorClasses = "bg-amber-900/60 border-amber-500 ring-4 ring-amber-500 animate-pulse";
+                          } else if (isRevealed) {
+                            doorClasses += " door-flip"; 
+                            if (isGood) {
+                              const candyEmoji = CANDY_EMOJIS[doorIdx % CANDY_EMOJIS.length];
+                              doorContent = levelIdx === LEVELS_CONFIG.length - 1 ? "🏆" : candyEmoji;
+                              doorClasses = isSelected 
+                                ? "bg-pink-900 border-pink-500 ring-4 ring-pink-500 shadow-[0_0_25px_rgba(236,72,153,0.6)]" 
+                                : "bg-pink-900/20 border-pink-900/50 opacity-40";
+                            } else {
+                              doorContent = "🕳️";
+                              doorClasses = isSelected
+                                ? "bg-red-900 border-red-500 ring-4 ring-red-500 shadow-[0_0_25px_rgba(239,68,68,0.6)]"
+                                : "bg-red-900/20 border-red-900/50 opacity-40";
+                            }
+                          } else if (!isRevealed && !isSelected && level.selected !== null) {
+                            doorClasses = "bg-stone-800 border-stone-700 opacity-40";
+                          } else if (isCurrentActiveLevel && !isRevealing) {
+                            doorClasses += " hover:border-amber-400 hover:bg-stone-700 cursor-pointer transform hover:-translate-y-2 transition-all duration-200 hover:shadow-[0_10px_20px_rgba(0,0,0,0.5)]";
+                          }
+
+                          return (
+                            <div key={doorIdx} className="flex justify-center w-full relative">
+                              <button
+                                onClick={() => handleDoorClick(levelIdx, doorIdx)}
+                                disabled={!isCurrentActiveLevel || isRevealing || level.selected !== null}
+                                className={`
+                                  w-full aspect-[2/3] max-w-[100px] md:max-w-[140px] 
+                                  flex items-center justify-center 
+                                  text-5xl md:text-6xl 
+                                  border-2 rounded-xl transition-colors duration-300
+                                  ${doorClasses}
+                                `}
+                              >
+                                <span className="drop-shadow-md">{doorContent}</span>
+                                
+                                {isSelected && !isRevealed && (
+                                  <div className="absolute -bottom-10 text-sm font-bold text-amber-500 bg-stone-900 px-3 py-1 rounded-full border border-amber-500/50 whitespace-nowrap shadow-lg">
+                                    Abriendo...
+                                  </div>
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {level.revealed && level.selected !== null && level.doors[level.selected] === 'good' && levelIdx < mapState.length - 1 && (
+                        <PathLines 
+                          parentCount={config.total}
+                          parentSelected={level.selected}
+                          childCount={LEVELS_CONFIG[levelIdx + 1].total}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+                <div ref={bottomRef} className="h-20 w-full" />
+              </div>
+            </div>
+          );
+        }
+
+        // Renderizamos el juego en la web
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<JuegoLaberinto />);
+    </script>
+</body>
+</html>
